@@ -1,60 +1,14 @@
-# ExamSignalDetector (시험장 전자기기 감지기 - 안드로이드 Kotlin)
+# ExamSignalDetector v2 (시험장 전자기기 감지기 - 안드로이드 Kotlin)
 
-남는 안드로이드 폰이나 미니 태블릿에서 **ESP32 없이 단독으로** 주변 BLE 기기(스마트폰·스마트워치·무선 이어폰)와 Wi-Fi 공유기·모바일 핫스팟을 감지하는 시험장 보조 감독 앱입니다.
+v1 현장 테스트 피드백을 반영해 **기기 구분력**과 **위치 추적 편의성**을 대폭 개선한 버전입니다.
 
-- **완전 오프라인·무저장**: `INTERNET` 권한이 없으며, 수집된 신호와 MAC 주소는 메모리에서만 처리되고 저장·전송되지 않습니다.
-- **무음 감독 지원**: 소리 없이 진동과 화면 색상으로만 경고합니다.
+## v2 주요 개선 사항
+- **경고 깜빡임 방지 (히스테리시스)**: 경고 진입(`임계값 이상`)과 해제(`임계값 - 7 dBm` 미만 3초 유지)에 여유폭을 두어 경계값에서 경고가 깜빡이지 않습니다.
+- **1대 집중 추적(핀 고정) 모드**: 의심되는 기기 카드를 터치하면 화면 맨 위에 고정되며, **실시간 RSSI 막대 그래프·최고 신호(Peak)·가까워짐/멀어짐 추세**를 보며 통로에서 자리를 좁혀갈 수 있습니다.
+- **고유 번호(`#01`, `#02`) 및 순서 안정화**: 기기마다 고유 태그 번호를 부여하고, 경고 기기는 상단에 고정해 목록이 어지럽게 점프하지 않도록 개선했습니다.
+- **Apple·Samsung 세부 패킷 판별**: Apple Continuity 하위 바이트(`에어팟/비츠`, `아이폰·아이패드`, `나의 찾기/에어태그`, `AirDrop/Handoff`)와 Samsung·Google Fast Pair 기기를 더 세밀하게 구분합니다.
+- **기기명 표시 토글**: 기본값은 개인정보 보호를 위해 기기명을 숨기며, 테스트나 현장 확인이 필요할 때 상단 스위치로 원본 BLE 기기명을 켜서 확인할 수 있습니다.
 
----
-
-## 1. Android Studio 없이 APK 바로 받기 (GitHub Actions 자동 빌드)
-
-PC에 Android Studio를 설치하지 않고 GitHub 무료 계정만으로 `.apk` 파일을 만들 수 있습니다.
-
-1. **GitHub 새 저장소 만들기**
-   - [github.com](https://github.com)에 로그인 후 우측 상단 `+ → New repository`를 클릭합니다.
-   - Repository name에 `ExamSignalDetector` 입력, 공개 여부(Public 또는 Private 모두 가능) 선택 후 **Create repository**를 누릅니다.
-2. **프로젝트 파일 올리기 (웹에서 드래그 앤 드롭)**
-   - 압축을 푼 `ExamSignalDetector` 폴더 **안의 모든 파일과 폴더**(`.github`, `app`, `build.gradle.kts`, `settings.gradle.kts`, `gradle.properties`, `README.md`)를 업로드합니다.
-   - *주의*: 웹 업로드 화면에서 숨김 폴더(`.github`)가 안 보이면 탐색기에서 **숨긴 항목 표시**를 켠 뒤 함께 올리거나, GitHub 웹에서 `Add file → Create new file`로 `.github/workflows/build-apk.yml` 파일을 직접 만들어 내용을 붙여넣으세요.
-   - Git을 쓰시는 경우 아래 명령어로 한 번에 올릴 수 있습니다:
-     ```bash
-     cd ExamSignalDetector
-     git init
-     git branch -M main
-     git add .
-     git commit -m "Initial commit"
-     git remote add origin https://github.com/<본인아이디>/ExamSignalDetector.git
-     git push -u origin main
-     ```
-3. **자동 빌드 확인 및 APK 다운로드**
-   - 저장소 상단 **Actions** 탭을 클릭합니다.
-   - `Build Debug APK` 워크플로가 자동으로 실행됩니다(실행이 안 보이면 왼쪽 `Build Debug APK` 선택 → 우측 **Run workflow** 클릭).
-   - 3~5분 뒤 초록색 체크 표시가 뜨면 해당 실행을 클릭하고, 하단 **Artifacts** 영역의 **`ExamSignalDetector-debug-apk`**를 눌러 다운로드합니다.
-   - 내려받은 압축 파일 안의 `app-debug.apk`를 안드로이드 태블릿으로 옮겨 설치합니다(설치 시 '출처를 알 수 없는 앱 허용' 필요).
-
----
-
-## 2. PC에서 Android Studio로 직접 빌드하기
-
-1. Android Studio에서 **File → Open**으로 `ExamSignalDetector` 폴더를 엽니다.
-2. Gradle 동기화가 끝난 뒤 상단 메뉴에서 **Build → Build Bundle(s) / APK(s) → Build APK(s)**를 클릭하거나, USB 디버깅을 켠 실기기에 **Run (▶)**으로 바로 설치합니다.
-
----
-
-## 3. 시험 전 태블릿 사전 설정 (중요)
-
-1. **Wi-Fi 스캔 제한 해제 (Android 10 이상 권장)**
-   - `설정 → 휴대전화(태블릿) 정보 → 소프트웨어 정보 → 빌드 번호`를 7번 연속 탭해 개발자 옵션을 켭니다.
-   - `설정 → 개발자 옵션 → 네트워크 → Wi-Fi 스캔 제한(Wi-Fi scan throttling)`을 **꺼짐(OFF)**으로 변경합니다.
-2. **블루투스 및 위치 서비스(GPS) 켜기**
-   - Android 정책상 Wi-Fi 스캔(`WifiManager`)을 위해 기기의 위치 서비스가 켜져 있어야 합니다.
-3. **배터리 최적화 제외**
-   - `설정 → 애플리케이션 → 시험장 신호 감지기 → 배터리 → 제한 없음`으로 설정합니다.
-
-## 4. 시험장 사용 순서
-
-1. 시험 시작 전 **스캔 시작**을 누르고 10~15초 기다립니다.
-2. **기준선 등록** 버튼을 눌러 교실 공유기·전자칠판·감독관 기기 등 기존 신호를 무시 목록에 넣습니다.
-3. **RSSI 임계값 슬라이더**를 교실 크기에 맞게 조절합니다(기본값 `-65 dBm`, 옆 반 신호가 잡히면 `-60 dBm` 쪽으로 높임).
-4. 시험 중 임계값보다 강한 새 기기가 감지되면 진동과 빨간 경고 배지로 표시됩니다.
+## GitHub에서 v2 APK 빌드하는 법
+1. 기존 GitHub 저장소(`ExamSignalDetector`)의 **Code** 탭에서 **`Add file → Upload files`**를 눌러 압축을 푼 `app` 폴더와 `README.md`를 덮어씌워 올리고 **Commit changes**를 누릅니다. (기존 `.github/workflows/main.yml`이 그대로 자동 실행됩니다.)
+2. **Actions** 탭에서 새 빌드가 초록색 체크가 되면 하단 **Artifacts**에서 새 `app-debug.apk`를 내려받아 기기에 덮어쓰기 설치하세요.

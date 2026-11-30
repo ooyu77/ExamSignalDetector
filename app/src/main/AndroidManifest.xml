@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Android 11(API 30) 이하 레거시 블루투스 권한 -->
     <uses-permission
         android:name="android.permission.BLUETOOTH"
         android:maxSdkVersion="30" />
@@ -9,23 +8,17 @@
         android:name="android.permission.BLUETOOTH_ADMIN"
         android:maxSdkVersion="30" />
 
-    <!-- Android 12(API 31) 이상 블루투스 스캔·이름 조회 권한 -->
     <uses-permission android:name="android.permission.BLUETOOTH_SCAN" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
 
-    <!-- Wi-Fi 스캔(Android 13+ 포함) 및 Android 11 이하 BLE 스캔용 위치 권한 -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 
-    <!-- Wi-Fi 공유기·핫스팟 스캔 권한 -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
     <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES" />
 
-    <!-- 시험장 무음 진동 경고 -->
     <uses-permission android:name="android.permission.VIBRATE" />
-
-    <!-- INTERNET 권한 없음: 완전 오프라인·무전송 동작 -->
 
     <uses-feature
         android:name="android.hardware.bluetooth_le"
