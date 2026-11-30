@@ -1,0 +1,1 @@
+# ExamSignalDetector ProGuard rules
