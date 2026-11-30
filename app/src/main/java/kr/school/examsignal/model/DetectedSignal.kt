@@ -13,24 +13,28 @@ enum class SignalTrend(val label: String) {
 
 data class DetectedSignal(
     val id: String,
-    val tagNumber: Int,                 // 화면 구분용 고유 번호 (#01, #02 ...)
+    val tagNumber: Int,                 // 전체 순번 (#01, #02 ...)
+    val brandCode: String,              // 제조사별 코드 (예: "애플 A1", "삼성 S2", "와이파이 W1")
+    val nickname: String,               // 기억하기 쉬운 한글 별명 (예: "도라에몽", "짱구", "호랑이")
+    val badgeColorIndex: Int,           // 기기별 구분 색상 인덱스
     val maskedAddress: String,
     val source: SignalSource,
     val label: String,                  // 세부 추정 기기 유형 또는 Wi-Fi SSID
     val rawName: String? = null,        // 선택적 원본 BLE 기기명 (토글 ON 시 표시)
     val detail: String,                 // 제조사 / 패킷 유형 / 대역 정보
     val rssi: Int,                      // 지수 이동 평균 RSSI (dBm)
-    val rawRssi: Int,                   // 최근 원본 RSSI
-    val peakRssi: Int,                  // 감지 중 최고 RSSI
-    val rssiHistory: List<Int> = emptyList(), // 최근 20회 RSSI 추이 (그래프용)
+    val rawRssi: Int,
+    val peakRssi: Int,
+    val rssiHistory: List<Int> = emptyList(),
     val sampleCount: Int,
-    val isAlertActive: Boolean = false, // 히스테리시스 적용된 안정적 경고 상태
-    val belowReleaseSinceMs: Long = 0L, // 경고 해제 기준 미만 진입 시각
+    val isAlertActive: Boolean = false,
+    val belowReleaseSinceMs: Long = 0L,
     val isHotspotSuspected: Boolean = false,
     val firstSeenMs: Long,
     val lastSeenMs: Long
 ) {
-    fun tagText(): String = "#%02d".format(tagNumber)
+    /** 화면에 크게 보여줄 기기 식별 이름 (예: "애플 A1 · 도라에몽") */
+    fun displayAlias(): String = "$brandCode · $nickname"
 
     fun strengthRatio(): Float {
         val clamped = rssi.coerceIn(-95, -35)

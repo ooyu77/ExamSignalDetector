@@ -1,1 +1,1 @@
-# ExamSignalDetector v2 ProGuard rules
+# ExamSignalDetector v2.1 ProGuard rules

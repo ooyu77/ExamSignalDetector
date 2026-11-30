@@ -29,12 +29,11 @@ import kotlinx.coroutines.launch
 import kr.school.examsignal.model.DetectedSignal
 import kr.school.examsignal.model.SignalSource
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.max
 import kotlin.math.roundToInt
 
 enum class SortMode(val title: String) {
-    ALERT_THEN_TAG("안정 정렬(경고·번호순)"),
+    ALERT_THEN_TAG("안정 정렬(경고·별명순)"),
     RSSI_DESC("신호 세기순")
 }
 
@@ -42,10 +41,10 @@ data class ScannerUiState(
     val isScanning: Boolean = false,
     val signals: List<DetectedSignal> = emptyList(),
     val whitelistedIds: Set<String> = emptySet(),
-    val pinnedId: String? = null,          // 1대 집중 추적 모드 대상 ID
+    val pinnedId: String? = null,
     val rssiThreshold: Int = -65,
     val vibrateOnAlert: Boolean = true,
-    val showRawName: Boolean = false,      // 원본 BLE 기기명 표시 토글
+    val showRawName: Boolean = false,
     val sortMode: SortMode = SortMode.ALERT_THEN_TAG,
     val wifiScanThrottled: Boolean = false,
     val lastWifiUpdateMs: Long = 0L,
@@ -55,9 +54,9 @@ data class ScannerUiState(
 class SignalScannerManager(private val context: Context) {
 
     companion object {
-        private const val ALERT_RELEASE_MARGIN_DB = 7      // 임계값보다 7 dBm 이상 약해져야 해제 카운트 시작
-        private const val ALERT_RELEASE_HOLD_MS = 3_000L   // 해제 기준 미만으로 3초 유지 시 경고 해제
-        private const val BLE_STALE_TIMEOUT_MS = 15_000L   // 15초 미수신 시 목록 정리
+        private const val ALERT_RELEASE_MARGIN_DB = 7
+        private const val ALERT_RELEASE_HOLD_MS = 3_000L
+        private const val BLE_STALE_TIMEOUT_MS = 15_000L
         private const val MAX_HISTORY = 20
     }
 
@@ -67,8 +66,7 @@ class SignalScannerManager(private val context: Context) {
     private val wifiManager =
         context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
 
-    private val tagCounter = AtomicInteger(1)
-    private val idToTag = ConcurrentHashMap<String, Int>()
+    private val nicknameGenerator = DeviceNicknameGenerator()
     private val bleMap = ConcurrentHashMap<String, DetectedSignal>()
     private val wifiMap = ConcurrentHashMap<String, DetectedSignal>()
     private val vibratedIds = ConcurrentHashMap.newKeySet<String>()
@@ -80,8 +78,6 @@ class SignalScannerManager(private val context: Context) {
     private var uiRefreshJob: Job? = null
     private var wifiLoopJob: Job? = null
     private var receiverRegistered = false
-
-    private fun tagFor(id: String): Int = idToTag.computeIfAbsent(id) { tagCounter.getAndIncrement() }
 
     private val bleCallback = object : ScanCallback() {
         @SuppressLint("MissingPermission")
@@ -97,9 +93,13 @@ class SignalScannerManager(private val context: Context) {
 
             bleMap.compute(id) { _, existing ->
                 if (existing == null) {
+                    val identity = nicknameGenerator.getOrAssign(id, classified.brandKey)
                     DetectedSignal(
                         id = id,
-                        tagNumber = tagFor(id),
+                        tagNumber = identity.tagNumber,
+                        brandCode = identity.brandCode,
+                        nickname = identity.nickname,
+                        badgeColorIndex = identity.colorIndex,
                         maskedAddress = DeviceClassifier.maskAddress(address),
                         source = SignalSource.BLE,
                         label = classified.label,
@@ -115,7 +115,7 @@ class SignalScannerManager(private val context: Context) {
                     )
                 } else {
                     val smoothed = (existing.rssi * 0.70 + rawRssi * 0.30).roundToInt()
-                    val bestLabel = if (existing.label == "미확인 BLE 기기" || existing.label == "Apple BLE 기기") {
+                    val bestLabel = if (existing.label == "일반 BLE 기기" || existing.label == "BLE 기기") {
                         classified.label
                     } else {
                         existing.label
@@ -250,11 +250,15 @@ class SignalScannerManager(private val context: Context) {
             }
 
             wifiMap.compute(id) { _, existing ->
+                val identity = nicknameGenerator.getOrAssign(id, "WIFI")
                 val history = ((existing?.rssiHistory ?: emptyList()) + sr.level).takeLast(MAX_HISTORY)
                 val peak = max(existing?.peakRssi ?: sr.level, sr.level)
                 DetectedSignal(
                     id = id,
-                    tagNumber = existing?.tagNumber ?: tagFor(id),
+                    tagNumber = identity.tagNumber,
+                    brandCode = identity.brandCode,
+                    nickname = identity.nickname,
+                    badgeColorIndex = identity.colorIndex,
                     maskedAddress = DeviceClassifier.maskAddress(bssid),
                     source = SignalSource.WIFI,
                     label = ssidLabel,
@@ -281,7 +285,6 @@ class SignalScannerManager(private val context: Context) {
         )
     }
 
-    /** 히스테리시스(진입/해제 여유폭 + 3초 유지) 적용해 경고 깜빡임 방지 */
     private fun applyHysteresis(
         map: ConcurrentHashMap<String, DetectedSignal>,
         threshold: Int,
@@ -321,7 +324,6 @@ class SignalScannerManager(private val context: Context) {
         val now = System.currentTimeMillis()
         val state = _uiState.value
 
-        // 핀 고정(추적 중)인 기기는 신호가 잠시 끊겨도 바로 지우지 않고 30초까지 유지
         bleMap.entries.removeIf { (id, s) ->
             val timeout = if (id == state.pinnedId) 30_000L else BLE_STALE_TIMEOUT_MS
             now - s.lastSeenMs > timeout
@@ -423,5 +425,6 @@ class SignalScannerManager(private val context: Context) {
         bleMap.clear()
         wifiMap.clear()
         vibratedIds.clear()
+        nicknameGenerator.reset()
     }
 }

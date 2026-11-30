@@ -72,6 +72,17 @@ private enum class ListFilter(val title: String) {
     IGNORED("무시 목록")
 }
 
+private val badgePalette = listOf(
+    Color(0xFF4FC3F7),
+    Color(0xFFFFB74D),
+    Color(0xFF81C784),
+    Color(0xFFCE93D8),
+    Color(0xFFFF8A65),
+    Color(0xFF4DB6AC),
+    Color(0xFFF06292),
+    Color(0xFFFFD54F)
+)
+
 class MainActivity : ComponentActivity() {
 
     private lateinit var scannerManager: SignalScannerManager
@@ -184,7 +195,6 @@ private fun ExamSignalScreen(
                 .padding(padding)
                 .padding(horizontal = 14.dp, vertical = 10.dp)
         ) {
-            // 상단 헤더 & 경고 배지
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -192,7 +202,7 @@ private fun ExamSignalScreen(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "시험장 신호 감지기 v2",
+                        text = "시험장 신호 감지기 v2.1",
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold
                     )
@@ -222,7 +232,6 @@ private fun ExamSignalScreen(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // 제어 버튼 줄
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -253,7 +262,6 @@ private fun ExamSignalScreen(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // 1대 집중 추적(핀 고정) 패널 — 카드를 터치하면 상단에 고정 표시
             if (pinnedSignal != null) {
                 PinnedTrackerCard(
                     signal = pinnedSignal,
@@ -265,7 +273,6 @@ private fun ExamSignalScreen(
                 Spacer(modifier = Modifier.height(8.dp))
             }
 
-            // 민감도 + 옵션 카드
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 modifier = Modifier.fillMaxWidth()
@@ -310,7 +317,7 @@ private fun ExamSignalScreen(
                             )
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("기기명 표시", fontSize = 12.sp)
+                            Text("원본 기기명", fontSize = 12.sp)
                             Spacer(modifier = Modifier.width(6.dp))
                             Switch(
                                 checked = state.showRawName,
@@ -344,7 +351,6 @@ private fun ExamSignalScreen(
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            // 필터 칩
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxWidth()
@@ -378,7 +384,6 @@ private fun ExamSignalScreen(
                 modifier = Modifier.padding(bottom = 6.dp)
             )
 
-            // 감지된 기기 목록
             if (filteredList.isEmpty()) {
                 Box(
                     modifier = Modifier
@@ -432,12 +437,13 @@ private fun PinnedTrackerCard(
         SignalTrend.MOVING_AWAY -> Color(0xFF81C784)
         SignalTrend.STEADY -> Color(0xFF9FB0C0)
     }
+    val accent = badgePalette[signal.badgeColorIndex % badgePalette.size]
 
     Card(
         colors = CardDefaults.cardColors(containerColor = Color(0xFF142636)),
         modifier = Modifier
             .fillMaxWidth()
-            .border(2.dp, Color(0xFF4FC3F7), RoundedCornerShape(14.dp)),
+            .border(2.dp, accent, RoundedCornerShape(14.dp)),
         shape = RoundedCornerShape(14.dp)
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
@@ -448,20 +454,21 @@ private fun PinnedTrackerCard(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "추적중 ${signal.tagText()}",
+                        text = "추적중",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color(0xFF00202E),
                         modifier = Modifier
                             .clip(RoundedCornerShape(6.dp))
-                            .background(Color(0xFF4FC3F7))
+                            .background(accent)
                             .padding(horizontal = 7.dp, vertical = 2.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = signal.label,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 15.sp,
+                        text = signal.displayAlias(),
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 16.sp,
+                        color = accent,
                         maxLines = 1
                     )
                 }
@@ -473,9 +480,15 @@ private fun PinnedTrackerCard(
                 }
             }
 
+            Text(
+                text = "${signal.label} · ${signal.detail}",
+                fontSize = 12.sp,
+                color = Color(0xFFD0DCE6)
+            )
+
             if (showRawName && !signal.rawName.isNullOrBlank()) {
                 Text(
-                    text = "기기명: ${signal.rawName}",
+                    text = "원본 기기명: ${signal.rawName}",
                     fontSize = 12.sp,
                     color = Color(0xFFFFE082)
                 )
@@ -493,7 +506,7 @@ private fun PinnedTrackerCard(
                         text = "${signal.rssi} dBm",
                         fontSize = 26.sp,
                         fontWeight = FontWeight.ExtraBold,
-                        color = if (signal.isAlertActive) Color(0xFFFF6B6B) else Color(0xFF4FC3F7)
+                        color = if (signal.isAlertActive) Color(0xFFFF6B6B) else accent
                     )
                     Text(
                         text = "${signal.proximityText()} · 최고 ${signal.peakRssi} dBm",
@@ -519,7 +532,6 @@ private fun PinnedTrackerCard(
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            // 최근 20회 RSSI 실시간 막대 그래프
             RssiHistoryChart(
                 history = signal.rssiHistory,
                 threshold = threshold,
@@ -548,7 +560,6 @@ private fun RssiHistoryChart(
         val minDb = -95f
         val maxDb = -35f
 
-        // 경고 기준선
         val thrRatio = ((threshold.coerceIn(-95, -35) - minDb) / (maxDb - minDb))
         val thrY = size.height * (1f - thrRatio)
         drawLine(
@@ -583,8 +594,9 @@ private fun SignalCard(
     onPin: () -> Unit,
     onToggleIgnore: () -> Unit
 ) {
+    val accent = badgePalette[signal.badgeColorIndex % badgePalette.size]
     val borderColor = when {
-        isPinned -> Color(0xFF4FC3F7)
+        isPinned -> accent
         signal.isAlertActive -> Color(0xFFFF5252)
         signal.isHotspotSuspected && !isIgnored -> Color(0xFFFFB74D)
         else -> Color(0xFF2B3540)
@@ -615,39 +627,27 @@ private fun SignalCard(
                     modifier = Modifier.weight(1f)
                 ) {
                     Text(
-                        text = signal.tagText(),
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFFE6EDF3),
+                        text = signal.displayAlias(),
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color(0xFF0E151B),
                         modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(Color(0xFF2B3540))
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(accent)
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                        maxLines = 1
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    val badgeColor = if (signal.source == SignalSource.BLE) {
-                        Color(0xFF29B6F6)
-                    } else {
-                        Color(0xFF66BB6A)
-                    }
-                    Text(
-                        text = signal.source.name,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = badgeColor,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(5.dp))
-                            .background(badgeColor.copy(alpha = 0.16f))
-                            .padding(horizontal = 5.dp, vertical = 2.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = signal.label,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 13.sp,
+                        color = Color(0xFFE6EDF3),
                         maxLines = 1
                     )
                 }
+
+                Spacer(modifier = Modifier.width(6.dp))
 
                 Text(
                     text = "${signal.rssi} dBm",
@@ -657,9 +657,9 @@ private fun SignalCard(
             }
 
             if (showRawName && !signal.rawName.isNullOrBlank()) {
-                Spacer(modifier = Modifier.height(2.dp))
+                Spacer(modifier = Modifier.height(3.dp))
                 Text(
-                    text = "기기명: ${signal.rawName}",
+                    text = "원본 기기명: ${signal.rawName}",
                     fontSize = 12.sp,
                     color = Color(0xFFFFE082)
                 )
@@ -685,7 +685,7 @@ private fun SignalCard(
                         .weight(1f)
                         .height(6.dp)
                         .clip(RoundedCornerShape(3.dp)),
-                    color = if (signal.isAlertActive) Color(0xFFFF5252) else Color(0xFF4FC3F7),
+                    color = if (signal.isAlertActive) Color(0xFFFF5252) else accent,
                     trackColor = Color(0xFF2B3540)
                 )
                 Spacer(modifier = Modifier.width(10.dp))
