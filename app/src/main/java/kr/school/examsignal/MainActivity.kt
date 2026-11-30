@@ -1,9 +1,12 @@
 package kr.school.examsignal
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -26,7 +29,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -117,11 +123,12 @@ class MainActivity : ComponentActivity() {
                     onClearBaseline = { scannerManager.clearWhitelist() },
                     onThresholdChange = { scannerManager.updateRssiThreshold(it) },
                     onToggleVibration = { scannerManager.toggleVibration(it) },
-                    onToggleShowRawName = { scannerManager.toggleShowRawName(it) },
                     onToggleSortMode = { scannerManager.toggleSortMode() },
                     onPinDevice = { scannerManager.pinDevice(it) },
                     onToggleIgnoreItem = { scannerManager.toggleWhitelist(it) },
-                    onManualWifiScan = { scannerManager.triggerWifiScan() }
+                    onManualWifiScan = { scannerManager.triggerWifiScan() },
+                    onOpenAppSettings = { openAppSettings() },
+                    onOpenDeveloperOptions = { openDeveloperOptions() }
                 )
             }
         }
@@ -149,6 +156,24 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun openAppSettings() {
+        runCatching {
+            val intent = Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.fromParts("package", packageName, null)
+            )
+            startActivity(intent)
+        }
+    }
+
+    private fun openDeveloperOptions() {
+        runCatching {
+            startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
+        }.onFailure {
+            runCatching { startActivity(Intent(Settings.ACTION_SETTINGS)) }
+        }
+    }
+
     override fun onDestroy() {
         super.onDestroy()
         scannerManager.release()
@@ -163,13 +188,15 @@ private fun ExamSignalScreen(
     onClearBaseline: () -> Unit,
     onThresholdChange: (Int) -> Unit,
     onToggleVibration: (Boolean) -> Unit,
-    onToggleShowRawName: (Boolean) -> Unit,
     onToggleSortMode: () -> Unit,
     onPinDevice: (String?) -> Unit,
     onToggleIgnoreItem: (String) -> Unit,
-    onManualWifiScan: () -> Unit
+    onManualWifiScan: () -> Unit,
+    onOpenAppSettings: () -> Unit,
+    onOpenDeveloperOptions: () -> Unit
 ) {
     var selectedFilter by remember { mutableStateOf(ListFilter.ALL) }
+    var showGuideDialog by remember { mutableStateOf(false) }
 
     val activeAlerts = state.signals.filter { it.isAlertActive }
     val pinnedSignal = state.pinnedId?.let { pid -> state.signals.find { it.id == pid } }
@@ -186,6 +213,14 @@ private fun ExamSignalScreen(
         ListFilter.IGNORED -> state.signals.filter { it.id in state.whitelistedIds }
     }
 
+    if (showGuideDialog) {
+        SetupGuideDialog(
+            onDismiss = { showGuideDialog = false },
+            onOpenAppSettings = onOpenAppSettings,
+            onOpenDeveloperOptions = onOpenDeveloperOptions
+        )
+    }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background
     ) { padding ->
@@ -195,6 +230,7 @@ private fun ExamSignalScreen(
                 .padding(padding)
                 .padding(horizontal = 14.dp, vertical = 10.dp)
         ) {
+            // 상단 헤더 + 안내 버튼 + 경고 배지
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -202,36 +238,51 @@ private fun ExamSignalScreen(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "시험장 신호 감지기 v2.1",
-                        style = MaterialTheme.typography.titleLarge,
+                        text = "시험장 신호 감지기 v2.2",
+                        style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = state.statusMessage,
+                        text = "by 푸푸 · ${state.statusMessage}",
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color(0xFF9FB0C0)
+                        color = Color(0xFF9FB0C0),
+                        maxLines = 1
                     )
                 }
 
-                val alertColor = if (activeAlerts.isNotEmpty()) Color(0xFFFF5252) else Color(0xFF4CAF50)
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(alertColor.copy(alpha = 0.2f))
-                        .border(1.dp, alertColor, RoundedCornerShape(12.dp))
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Text(
-                        text = "경고 ${activeAlerts.size}대",
-                        color = alertColor,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 15.sp
-                    )
+                    OutlinedButton(
+                        onClick = { showGuideDialog = true },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        modifier = Modifier.height(34.dp)
+                    ) {
+                        Text("안내", fontSize = 12.sp)
+                    }
+
+                    val alertColor = if (activeAlerts.isNotEmpty()) Color(0xFFFF5252) else Color(0xFF4CAF50)
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(alertColor.copy(alpha = 0.2f))
+                            .border(1.dp, alertColor, RoundedCornerShape(10.dp))
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = "경고 ${activeAlerts.size}",
+                            color = alertColor,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp
+                        )
+                    }
                 }
             }
 
             Spacer(modifier = Modifier.height(8.dp))
 
+            // 제어 버튼 줄
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -266,18 +317,18 @@ private fun ExamSignalScreen(
                 PinnedTrackerCard(
                     signal = pinnedSignal,
                     threshold = state.rssiThreshold,
-                    showRawName = state.showRawName,
                     onUnpin = { onPinDevice(null) },
                     onIgnore = { onToggleIgnoreItem(pinnedSignal.id) }
                 )
                 Spacer(modifier = Modifier.height(8.dp))
             }
 
+            // 민감도 + 무음 진동 + 정렬 카드
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -288,11 +339,13 @@ private fun ExamSignalScreen(
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.SemiBold
                         )
-                        TextButton(
-                            onClick = onToggleSortMode,
-                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
-                        ) {
-                            Text(state.sortMode.title, fontSize = 11.sp)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("무음 진동", fontSize = 12.sp)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Switch(
+                                checked = state.vibrateOnAlert,
+                                onCheckedChange = onToggleVibration
+                            )
                         }
                     }
 
@@ -308,21 +361,12 @@ private fun ExamSignalScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("무음 진동", fontSize = 12.sp)
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Switch(
-                                checked = state.vibrateOnAlert,
-                                onCheckedChange = onToggleVibration
-                            )
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("원본 기기명", fontSize = 12.sp)
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Switch(
-                                checked = state.showRawName,
-                                onCheckedChange = onToggleShowRawName
-                            )
+                        Text("넓게(-90) · 교실(-65) · 바로앞(-40)", fontSize = 11.sp, color = Color(0xFF9FB0C0))
+                        TextButton(
+                            onClick = onToggleSortMode,
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                        ) {
+                            Text("정렬: ${state.sortMode.title}", fontSize = 11.sp)
                         }
                     }
 
@@ -351,6 +395,7 @@ private fun ExamSignalScreen(
 
             Spacer(modifier = Modifier.height(6.dp))
 
+            // 필터 칩
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxWidth()
@@ -375,16 +420,15 @@ private fun ExamSignalScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
-            Text(
-                text = "카드를 터치하면 상단에 고정해 그 기기 1대만 집중 추적합니다.",
-                fontSize = 11.sp,
-                color = Color(0xFF7D8E9F),
-                modifier = Modifier.padding(bottom = 6.dp)
-            )
-
-            if (filteredList.isEmpty()) {
+            // 시작 화면 빠른 안내 카드 또는 감지된 기기 목록
+            if (!state.isScanning && filteredList.isEmpty()) {
+                QuickStartCard(
+                    onOpenFullGuide = { showGuideDialog = true },
+                    onOpenAppSettings = onOpenAppSettings
+                )
+            } else if (filteredList.isEmpty()) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -392,15 +436,17 @@ private fun ExamSignalScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = if (state.isScanning) {
-                            "해당 조건에 맞는 신호가 없습니다."
-                        } else {
-                            "'스캔 시작'을 눌러 교실 신호를 확인하세요."
-                        },
+                        text = "해당 조건에 맞는 신호가 없습니다.",
                         color = Color(0xFF9FB0C0)
                     )
                 }
             } else {
+                Text(
+                    text = "카드를 터치하면 상단에 고정해 그 기기 1대만 집중 추적합니다.",
+                    fontSize = 11.sp,
+                    color = Color(0xFF7D8E9F),
+                    modifier = Modifier.padding(bottom = 6.dp)
+                )
                 LazyColumn(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     contentPadding = PaddingValues(bottom = 16.dp)
@@ -412,7 +458,6 @@ private fun ExamSignalScreen(
                             signal = signal,
                             isIgnored = isIgnored,
                             isPinned = isPinned,
-                            showRawName = state.showRawName,
                             onPin = { onPinDevice(if (isPinned) null else signal.id) },
                             onToggleIgnore = { onToggleIgnoreItem(signal.id) }
                         )
@@ -424,10 +469,197 @@ private fun ExamSignalScreen(
 }
 
 @Composable
+private fun QuickStartCard(
+    onOpenFullGuide: () -> Unit,
+    onOpenAppSettings: () -> Unit
+) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 6.dp)
+            .border(1.dp, Color(0xFF2B3540), RoundedCornerShape(14.dp)),
+        shape = RoundedCornerShape(14.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .padding(16.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = "시험장 빠른 시작 안내",
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color(0xFF4FC3F7)
+            )
+            Text(
+                text = "1. 기기의 블루투스와 위치(GPS)를 켜고, 권한 요청을 모두 허용해 주세요.",
+                fontSize = 13.sp,
+                color = Color(0xFFE6EDF3)
+            )
+            Text(
+                text = "2. 시험 시작 전 [스캔 시작]을 누르고 10초 뒤 [기준선 등록]을 눌러 교실 공유기·감독관 기기를 무시 처리하세요.",
+                fontSize = 13.sp,
+                color = Color(0xFFE6EDF3)
+            )
+            Text(
+                text = "3. 시험 중 경고가 뜨면 해당 기기 카드를 터치해 상단에 고정하고, 통로를 걸으며 신호 그래프가 올라가는 자리를 확인하세요.",
+                fontSize = 13.sp,
+                color = Color(0xFFE6EDF3)
+            )
+            Text(
+                text = "※ 완전 오프라인·무저장 앱이며, 비행기 모드·전원 OFF·LTE 전용 기기는 탐지할 수 없어 사전 수거의 보조 용도로 사용하세요.",
+                fontSize = 11.sp,
+                color = Color(0xFF9FB0C0)
+            )
+            Text(
+                text = "만든 사람: 푸푸",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Color(0xFF81C784)
+            )
+
+            Spacer(modifier = Modifier.height(4.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onOpenFullGuide,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("설치·설정 전체 안내", fontSize = 12.sp)
+                }
+                TextButton(
+                    onClick = onOpenAppSettings
+                ) {
+                    Text("앱 권한 설정", fontSize = 12.sp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SetupGuideDialog(
+    onDismiss: () -> Unit,
+    onOpenAppSettings: () -> Unit,
+    onOpenDeveloperOptions: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Color(0xFF1A2027),
+        titleContentColor = Color(0xFFE6EDF3),
+        textContentColor = Color(0xFFD0DCE6),
+        title = {
+            Text(
+                text = "안드로이드 설치 및 설정 안내",
+                fontWeight = FontWeight.Bold,
+                fontSize = 18.sp
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                GuideSection(
+                    title = "1. 다른 기기에 APK 설치하기",
+                    body = "• app-debug.apk 파일을 안드로이드 폰·태블릿으로 옮겨 터치합니다.
+" +
+                        "• '출처를 알 수 없는 앱' 또는 'Play 프로텍트' 안내가 뜨면 [이 출처 허용] 또는 [무시하고 설치]를 선택하세요."
+                )
+                GuideSection(
+                    title = "2. 필수 기기 설정 (처음 1회)",
+                    body = "• 상단 빠른 설정창에서 [블루투스]와 [위치(GPS)]를 모두 켜주세요. (Android 정책상 Wi-Fi 스캔에 위치 서비스가 필수입니다.)
+" +
+                        "• [스캔 시작] 시 뜨는 '근처 기기' 및 '위치' 권한을 허용해 주세요.
+" +
+                        "• 장시간 시험 시 끊김을 줄이려면 앱 정보 → 배터리 → [제한 없음]을 권장합니다."
+                )
+                GuideSection(
+                    title = "3. Wi-Fi 스캔 제한 해제 (선택, Android 10+)",
+                    body = "• 설정 → 휴대전화(태블릿) 정보 → 소프트웨어 정보 → [빌드번호]를 7번 연속 터치해 개발자 옵션을 켭니다.
+" +
+                        "• 설정 맨 아래 [개발자 옵션] → 네트워킹 → [Wi-Fi 스캔 제한]을 꺼짐(OFF)으로 바꾸면 핫스팟 목록이 더 빠르게 갱신됩니다.
+" +
+                        "• 일상 휴대폰이라면 기본값(ON)으로 두셔도 BLE 감지는 정상 작동합니다."
+                )
+                GuideSection(
+                    title = "4. 시험장 활용 팁",
+                    body = "• 기기가 많을 때는 [경고만] 필터와 [안정 정렬]을 추천합니다.
+" +
+                        "• 각 기기는 '애플 A1 · 도라에몽', '삼성 S1 · 호랑이'처럼 고유 별명으로 표시되며, 카드를 터치하면 1대 집중 추적 그래프가 열립니다.
+" +
+                        "• 옆 반 신호가 잡히면 경고 민감도 슬라이더를 -60 dBm 쪽으로 높여 보세요."
+                )
+                GuideSection(
+                    title = "5. 개인정보 및 탐지 한계",
+                    body = "• 인터넷 권한이 없는 완전 오프라인 앱으로, 어떤 정보도 저장하거나 외부로 전송하지 않습니다.
+" +
+                        "• 전원 OFF, 비행기 모드, 블루투스·Wi-Fi를 모두 끈 LTE·5G 전용 기기는 탐지되지 않으므로 사전 수거 및 육안 감독과 함께 사용하세요."
+                )
+
+                Text(
+                    text = "만든 사람: 푸푸 · 시험장 신호 감지기 v2.2",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color(0xFF81C784)
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onOpenAppSettings,
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
+                    ) {
+                        Text("앱 권한 열기", fontSize = 12.sp)
+                    }
+                    OutlinedButton(
+                        onClick = onOpenDeveloperOptions,
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
+                    ) {
+                        Text("개발자 옵션", fontSize = 12.sp)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = onDismiss) {
+                Text("닫기")
+            }
+        }
+    )
+}
+
+@Composable
+private fun GuideSection(title: String, body: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            text = title,
+            fontWeight = FontWeight.Bold,
+            fontSize = 14.sp,
+            color = Color(0xFF4FC3F7)
+        )
+        Text(
+            text = body,
+            fontSize = 12.sp,
+            lineHeight = 18.sp,
+            color = Color(0xFFD0DCE6)
+        )
+    }
+}
+
+@Composable
 private fun PinnedTrackerCard(
     signal: DetectedSignal,
     threshold: Int,
-    showRawName: Boolean,
     onUnpin: () -> Unit,
     onIgnore: () -> Unit
 ) {
@@ -485,14 +717,6 @@ private fun PinnedTrackerCard(
                 fontSize = 12.sp,
                 color = Color(0xFFD0DCE6)
             )
-
-            if (showRawName && !signal.rawName.isNullOrBlank()) {
-                Text(
-                    text = "원본 기기명: ${signal.rawName}",
-                    fontSize = 12.sp,
-                    color = Color(0xFFFFE082)
-                )
-            }
 
             Spacer(modifier = Modifier.height(6.dp))
 
@@ -590,7 +814,6 @@ private fun SignalCard(
     signal: DetectedSignal,
     isIgnored: Boolean,
     isPinned: Boolean,
-    showRawName: Boolean,
     onPin: () -> Unit,
     onToggleIgnore: () -> Unit
 ) {
@@ -653,15 +876,6 @@ private fun SignalCard(
                     text = "${signal.rssi} dBm",
                     fontWeight = FontWeight.Bold,
                     color = if (signal.isAlertActive) Color(0xFFFF6B6B) else Color(0xFFE6EDF3)
-                )
-            }
-
-            if (showRawName && !signal.rawName.isNullOrBlank()) {
-                Spacer(modifier = Modifier.height(3.dp))
-                Text(
-                    text = "원본 기기명: ${signal.rawName}",
-                    fontSize = 12.sp,
-                    color = Color(0xFFFFE082)
                 )
             }
 
